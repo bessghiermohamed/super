@@ -1,0 +1,31 @@
+# Firestore Security Rules - قواعد أمان Firestore
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // المنتجات - القراءة للجميع، الكتابة للمديرين
+    match /products/{productId} {
+      allow read: if true;
+      allow create, update, delete: if isAuthenticated();
+    }
+
+    // التصنيفات - القراءة للجميع، الكتابة للمديرين
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow write: if isAuthenticated();
+    }
+
+    // الطلبات - الإنشاء للجميع، التحديث والحذف للمديرين
+    match /orders/{orderId} {
+      allow create: if true;
+      allow read: if true;
+      allow update: if isAuthenticated();
+      allow delete: if isAuthenticated();
+    }
+  }
+}

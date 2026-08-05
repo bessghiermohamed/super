@@ -1,0 +1,67 @@
+// Firestore Security Rules لFirebase
+// ضع هذه القواعد في Firebase Console > Firestore > Rules
+// أو في ملف firestore.rules في جذر المشروع
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // === المساعدات ===
+    // التحقق من أن المستخدم مصادق عليه
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // التحقق من أن البيانات تحتوي على الحقول المطلوبة
+    function hasRequiredFields(data, fields) {
+      return fields.all(field => field in data);
+    }
+
+    // === المنتجات ===
+    match /products/{productId} {
+      // القراءة: مسموحة للجميع (حتى الضيوف)
+      allow read: if true;
+
+      // الكتابة: فقط المديرين (مصادق عليهم)
+      allow create: if isAuthenticated()
+        && hasRequiredFields(request.resource.data,
+            ['name', 'description', 'price', 'image', 'category', 'stock']);
+
+      allow update: if isAuthenticated()
+        && request.resource.data.name is string
+        && request.resource.data.price is number
+        && request.resource.data.price > 0
+        && request.resource.data.stock is int
+        && request.resource.data.stock >= 0;
+
+      allow delete: if isAuthenticated();
+    }
+
+    // === التصنيفات ===
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow write: if isAuthenticated();
+    }
+
+    // === الطلبات ===
+    match /orders/{orderId} {
+      // إنشاء طلب: مسموح للجميع (بدون تسجيل دخول)
+      allow create: if hasRequiredFields(request.resource.data,
+          ['customerName', 'phone', 'address', 'products', 'total', 'status'])
+        && request.resource.data.status == 'pending'
+        && request.resource.data.total is number
+        && request.resource.data.total > 0;
+
+      // القراءة: المديرون يقرأون الكل، المستخدم يقرأ طلباته فقط
+      allow read: if true; // يمكن تخصيصه لاحقاً حسب المستخدم
+
+      // تحديث الحالة: فقط المديرون
+      allow update: if isAuthenticated()
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status']);
+
+      // الحذف: فقط المديرون
+      allow delete: if isAuthenticated();
+    }
+  }
+}
